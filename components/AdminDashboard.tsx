@@ -4,8 +4,12 @@ import { Upload, Users, CheckCircle2, Mail, Trash2, Loader2, FileText, ShieldAle
 import { Soldier } from '../types';
 import { parseSoldierData, generateProvisioning } from '../services/geminiService';
 
-const AdminDashboard: React.FC = () => {
-  const [soldiers, setSoldiers] = useState<Soldier[]>([]);
+interface Props {
+  soldiers: Soldier[];
+  setSoldiers: React.Dispatch<React.SetStateAction<Soldier[]>>;
+}
+
+const AdminDashboard: React.FC<Props> = ({ soldiers, setSoldiers }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const [showSuccess, setShowSuccess] = useState(false);
@@ -115,11 +119,11 @@ const AdminDashboard: React.FC = () => {
             <div className="absolute -top-3 left-6 px-2 bg-black text-[9px] font-black text-[#00ff41] tracking-widest">[SYSTEM_LOGS]</div>
             <div className="flex-1 bg-black/60 p-4 font-mono text-[9px] overflow-y-auto space-y-2 custom-scrollbar border border-white/5">
               {logs.length === 0 ? (
-                <div className="text-gray-700 italic tracking-widest">>> WAITING FOR DATA SIGNAL...</div>
+                <div className="text-gray-700 italic tracking-widest">&gt;&gt; WAITING FOR DATA SIGNAL...</div>
               ) : (
                 logs.map((log, i) => (
                   <div key={i} className={`flex gap-2 ${log.includes('ERR') ? 'text-[#ff003c]' : log.includes('PROV') ? 'text-[#00f3ff]' : log.includes('AI') ? 'text-[#00ff41]' : 'text-gray-500'}`}>
-                    <span className="opacity-30">>></span>
+                    <span className="opacity-30">&gt;&gt;</span>
                     <span>{log}</span>
                   </div>
                 ))

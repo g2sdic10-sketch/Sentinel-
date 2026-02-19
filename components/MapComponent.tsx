@@ -1,13 +1,15 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import * as L from 'leaflet';
-import { PatrolData, Camp } from '../types';
+import { PatrolData, Camp, Soldier } from '../types';
 
 interface Props {
   patrols: PatrolData[];
+  soldiers?: Soldier[];
   camps?: Camp[];
   onPatrolClick?: (p: PatrolData) => void;
   onCampClick?: (c: Camp) => void;
+  onSoldierClick?: (s: Soldier) => void;
   onMapClick?: (lat: number, lng: number) => void;
   showPaths?: boolean;
   center?: [number, number];
@@ -15,11 +17,12 @@ interface Props {
   selfCoord?: [number, number];
 }
 
-const MapComponent: React.FC<Props> = ({ patrols, camps = [], onPatrolClick, onCampClick, onMapClick, showPaths = true, center, zoom = 13, selfCoord }) => {
+const MapComponent: React.FC<Props> = ({ patrols, soldiers = [], camps = [], onPatrolClick, onCampClick, onSoldierClick, onMapClick, showPaths = true, center, zoom = 13, selfCoord }) => {
   const [map, setMap] = useState<L.Map | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const patrolMarkers = useRef<Record<string, L.Marker>>({});
   const campMarkers = useRef<Record<string, L.Marker>>({});
+  const soldierMarkers = useRef<Record<string, L.Marker>>({});
   const polylines = useRef<Record<string, L.Polyline>>({});
   const selfMarker = useRef<L.Marker | null>(null);
 
@@ -132,6 +135,45 @@ const MapComponent: React.FC<Props> = ({ patrols, camps = [], onPatrolClick, onC
       }
     });
 
+    // --- SYNC SOLDIER NODES ---
+    const activeSoldierIds = soldiers.filter(s => s.lat && s.lng).map(s => s.id);
+    Object.keys(soldierMarkers.current).forEach(id => {
+      if (!activeSoldierIds.includes(id)) {
+        soldierMarkers.current[id].remove();
+        delete soldierMarkers.current[id];
+      }
+    });
+
+    soldiers.forEach(soldier => {
+      if (!soldier.lat || !soldier.lng) return;
+
+      const icon = L.divIcon({
+        className: 'soldier-tactical-icon',
+        html: `
+          <div class="relative w-3 h-3 flex items-center justify-center group cursor-pointer">
+            <div class="absolute inset-0 bg-[#00ff41]/40 border border-[#00ff41] rounded-full group-hover:scale-150 transition-all"></div>
+            <div class="w-1.5 h-1.5 bg-[#00ff41] rounded-full z-10"></div>
+            <div class="absolute -bottom-6 opacity-0 group-hover:opacity-100 whitespace-nowrap bg-black/80 text-[7px] font-black px-1.5 py-0.5 text-[#00ff41] tracking-widest border border-[#00ff41]/30 transition-all">
+              ${soldier.name}
+            </div>
+          </div>
+        `,
+        iconSize: [12, 12],
+        iconAnchor: [6, 6]
+      });
+
+      if (soldierMarkers.current[soldier.id]) {
+        soldierMarkers.current[soldier.id].setLatLng([soldier.lat, soldier.lng]).setIcon(icon);
+      } else {
+        soldierMarkers.current[soldier.id] = L.marker([soldier.lat, soldier.lng], { icon })
+          .addTo(map)
+          .on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            onSoldierClick?.(soldier);
+          });
+      }
+    });
+
     // --- SYNC PATROL NODES ---
     const activePatrolIds = patrols.map(p => p.id);
     Object.keys(patrolMarkers.current).forEach(id => {
@@ -190,7 +232,7 @@ const MapComponent: React.FC<Props> = ({ patrols, camps = [], onPatrolClick, onC
         }
       }
     });
-  }, [map, patrols, camps, showPaths, onPatrolClick, onCampClick]);
+  }, [map, patrols, soldiers, camps, showPaths, onPatrolClick, onCampClick, onSoldierClick]);
 
   return <div ref={containerRef} className="w-full h-full z-0" />;
 };

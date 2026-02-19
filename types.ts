@@ -15,6 +15,8 @@ export interface Soldier {
   username?: string;
   password?: string;
   status: 'PENDING' | 'APPROVED';
+  lat?: number;
+  lng?: number;
 }
 
 export type PatrolMode = 'FOOT' | 'VEHICLE';

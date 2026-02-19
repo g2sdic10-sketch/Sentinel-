@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Activity, ShieldAlert, X, Navigation, Search, Play, Pause, History, Truck, Edit3, Save, Wifi, WifiOff, Ruler, Users2, Clock, LocateFixed, Trash2, Building2, User, ChevronRight, Timer, AlertTriangle, Crosshair } from 'lucide-react';
-import { PatrolData, Camp } from '../types';
+import { Activity, ShieldAlert, X, Navigation, Search, Play, Pause, History, Truck, Edit3, Save, Wifi, WifiOff, Ruler, Users2, Clock, LocateFixed, Trash2, Building2, User, ChevronRight, Timer, AlertTriangle, Crosshair, Mail } from 'lucide-react';
+import { PatrolData, Camp, PatrolMode, Soldier } from '../types';
 import MapComponent from './MapComponent';
 
 const TACTICAL_FREQS = [
@@ -14,23 +14,36 @@ const TACTICAL_FREQS = [
 
 interface Props {
   patrols: PatrolData[];
+  soldiers: Soldier[];
   camps: Camp[];
   setCamps: React.Dispatch<React.SetStateAction<Camp[]>>;
   remoteMapEnabled: boolean;
   onToggleMap: () => void;
   onUpdatePatrol: (id: string, updates: Partial<PatrolData>) => void;
   onDeletePatrol: (id: string) => void;
+  onCreatePatrol: (newPatrol: Omit<PatrolData, 'id' | 'startTime' | 'distance' | 'status' | 'path'>) => void;
 }
 
-const HQDashboard: React.FC<Props> = ({ patrols, camps, setCamps, remoteMapEnabled, onToggleMap, onUpdatePatrol, onDeletePatrol }) => {
+const HQDashboard: React.FC<Props> = ({ patrols, soldiers, camps, setCamps, remoteMapEnabled, onToggleMap, onUpdatePatrol, onDeletePatrol, onCreatePatrol }) => {
   const [selectedPatrol, setSelectedPatrol] = useState<PatrolData | null>(null);
   const [selectedCamp, setSelectedCamp] = useState<Camp | null>(null);
-  const [activeFeed, setActiveFeed] = useState<'UNITS' | 'STATIONS'>('UNITS');
+  const [selectedSoldier, setSelectedSoldier] = useState<Soldier | null>(null);
+  const [activeFeed, setActiveFeed] = useState<'UNITS' | 'STATIONS' | 'PERSONNEL'>('UNITS');
   const [query, setQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ unit: '', commander: '' });
   
   const [isDropMode, setIsDropMode] = useState(false);
+  const [isCreateMode, setIsCreateMode] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    unit: '',
+    commander: '',
+    camp: camps[0]?.name || '',
+    strength: 4,
+    mode: 'FOOT' as PatrolMode,
+    lat: 34.0522,
+    lng: -118.2437
+  });
   const [isAlarmActive, setIsAlarmActive] = useState(false);
   const [pendingDrop, setPendingDrop] = useState<{lat: number, lng: number} | null>(null);
   const [dropName, setDropName] = useState('');
@@ -90,6 +103,7 @@ const HQDashboard: React.FC<Props> = ({ patrols, camps, setCamps, remoteMapEnabl
     } else {
       setSelectedPatrol(null);
       setSelectedCamp(null);
+      setSelectedSoldier(null);
       setIsReplay(false);
       setReplayActive(false);
       setReplayIdx(0);
@@ -100,6 +114,21 @@ const HQDashboard: React.FC<Props> = ({ patrols, camps, setCamps, remoteMapEnabl
     if (!pendingDrop || !dropName) return;
     setCamps(prev => [...prev, { id: `C-${Date.now()}`, name: dropName, lat: pendingDrop.lat, lng: pendingDrop.lng, color: dropFreq }]);
     setPendingDrop(null); setIsDropMode(false); setDropName('');
+  };
+
+  const handleCreatePatrol = (e: React.FormEvent) => {
+    e.preventDefault();
+    onCreatePatrol(createForm);
+    setIsCreateMode(false);
+    setCreateForm({
+      unit: '',
+      commander: '',
+      camp: camps[0]?.name || '',
+      strength: 4,
+      mode: 'FOOT',
+      lat: 34.0522,
+      lng: -118.2437
+    });
   };
 
   const startEditing = (p: PatrolData, e?: React.MouseEvent) => {
@@ -150,6 +179,12 @@ const HQDashboard: React.FC<Props> = ({ patrols, camps, setCamps, remoteMapEnabl
     c.name.includes(query.toUpperCase())
   );
 
+  const filteredSoldiers = soldiers.filter(s => 
+    s.name.includes(query.toUpperCase()) ||
+    s.unit.includes(query.toUpperCase()) ||
+    s.camp.includes(query.toUpperCase())
+  );
+
   const alertCount = patrols.filter(p => p.status === 'EMERGENCY').length;
 
   return (
@@ -163,9 +198,11 @@ const HQDashboard: React.FC<Props> = ({ patrols, camps, setCamps, remoteMapEnabl
       <div className="absolute inset-0 z-0">
         <MapComponent 
           patrols={isReplay && selectedPatrol ? [{...selectedPatrol, lat: selectedPatrol.path[replayIdx][0], lng: selectedPatrol.path[replayIdx][1], status: 'IDLE'}] : patrols}
+          soldiers={soldiers}
           camps={camps}
-          onPatrolClick={(p) => { setSelectedPatrol(p); setSelectedCamp(null); }}
-          onCampClick={(c) => { setSelectedCamp(c); setSelectedPatrol(null); }}
+          onPatrolClick={(p) => { setSelectedPatrol(p); setSelectedCamp(null); setSelectedSoldier(null); }}
+          onCampClick={(c) => { setSelectedCamp(c); setSelectedPatrol(null); setSelectedSoldier(null); }}
+          onSoldierClick={(s) => { setSelectedSoldier(s); setSelectedPatrol(null); setSelectedCamp(null); }}
           onMapClick={mapClick}
           showPaths={true}
           center={mapCenter}
@@ -213,6 +250,13 @@ const HQDashboard: React.FC<Props> = ({ patrols, camps, setCamps, remoteMapEnabl
           >
             {isDropMode ? '[X] ABORT_DEPLOY' : '[+] STATION_DROP'}
           </button>
+
+          <button 
+            onClick={() => setIsCreateMode(true)}
+            className="px-8 h-full glass border-2 border-[#00ff41] text-[#00ff41] hover:bg-[#00ff41]/10 transition-all font-black text-[11px] tracking-widest"
+          >
+            [+] NEW_PATROL
+          </button>
         </div>
       </div>
 
@@ -231,6 +275,7 @@ const HQDashboard: React.FC<Props> = ({ patrols, camps, setCamps, remoteMapEnabl
             <div className="flex gap-1 bg-white/5 p-1">
               <button onClick={() => setActiveFeed('UNITS')} className={`flex-1 py-2 font-black tracking-widest border-b-2 transition-all ${activeFeed === 'UNITS' ? 'border-[#00f3ff] text-[#00f3ff]' : 'border-transparent text-gray-600'}`}>UNITS</button>
               <button onClick={() => setActiveFeed('STATIONS')} className={`flex-1 py-2 font-black tracking-widest border-b-2 transition-all ${activeFeed === 'STATIONS' ? 'border-[#00f3ff] text-[#00f3ff]' : 'border-transparent text-gray-600'}`}>STATIONS</button>
+              <button onClick={() => setActiveFeed('PERSONNEL')} className={`flex-1 py-2 font-black tracking-widest border-b-2 transition-all ${activeFeed === 'PERSONNEL' ? 'border-[#00f3ff] text-[#00f3ff]' : 'border-transparent text-gray-600'}`}>PERSONNEL</button>
             </div>
 
             <div className="relative group/search">
@@ -279,14 +324,199 @@ const HQDashboard: React.FC<Props> = ({ patrols, camps, setCamps, remoteMapEnabl
                     </div>
                   </div>
                 ))
-              ) : (
+              ) : activeFeed === 'STATIONS' ? (
                 filteredCamps.map(c => (
                   <div key={c.id} onClick={() => setSelectedCamp(c)} className="p-4 border border-white/10 bg-white/[0.02] hover:bg-white/10 cursor-pointer flex items-center gap-4 group transition-all">
                     <div className="w-2 h-2 rounded-full" style={{ backgroundColor: c.color, boxShadow: `0 0 10px ${c.color}` }}></div>
                     <span className="font-black text-white group-hover:text-[#00f3ff]">[{c.name}]</span>
                   </div>
                 ))
+              ) : (
+                filteredSoldiers.map(s => (
+                  <div key={s.id} onClick={() => setSelectedSoldier(s)} className="p-4 border border-white/10 bg-white/[0.02] hover:bg-white/10 cursor-pointer flex items-center gap-4 group transition-all">
+                    <div className="w-8 h-8 flex items-center justify-center bg-[#00f3ff]/10 border border-[#00f3ff]/30">
+                      <User size={16} className="text-[#00f3ff]" />
+                    </div>
+                    <div className="flex-1">
+                      <div className="font-black text-white group-hover:text-[#00f3ff]">{s.name}</div>
+                      <div className="text-[8px] text-gray-500 font-bold uppercase tracking-widest mt-1">UNIT: {s.unit} | CAMP: {s.camp}</div>
+                    </div>
+                  </div>
+                ))
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isCreateMode && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-8 bg-black/90 backdrop-blur-xl pointer-events-auto">
+          <div className="glass w-full max-w-2xl p-10 border-t-4 border-[#00ff41] tactical-frame animate-scale-in relative">
+            <button onClick={() => setIsCreateMode(false)} className="absolute top-6 right-6 text-gray-500 hover:text-white transition-colors"><X size={24} /></button>
+            
+            <div className="mb-8">
+              <div className="text-[10px] text-gray-500 font-black tracking-[0.5em] mb-1 uppercase">[UNIT_DEPLOYMENT_PROTOCOL]</div>
+              <h2 className="text-4xl font-black text-[#00ff41] tracking-tighter glow-green uppercase">INIT_NEW_PATROL</h2>
+            </div>
+
+            <form onSubmit={handleCreatePatrol} className="space-y-6">
+              <div className="grid grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <label className="text-[9px] text-gray-500 font-black uppercase tracking-widest">Unit_ID</label>
+                  <input 
+                    required
+                    value={createForm.unit}
+                    onChange={e => setCreateForm({...createForm, unit: e.target.value.toUpperCase()})}
+                    placeholder="E.G. UNIT_777"
+                    className="w-full bg-black border border-white/20 p-3 text-white font-black focus:border-[#00ff41] focus:outline-none transition-all"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[9px] text-gray-500 font-black uppercase tracking-widest">Commander</label>
+                  <input 
+                    required
+                    value={createForm.commander}
+                    onChange={e => setCreateForm({...createForm, commander: e.target.value.toUpperCase()})}
+                    placeholder="E.G. MAJOR_K"
+                    className="w-full bg-black border border-white/20 p-3 text-white font-black focus:border-[#00ff41] focus:outline-none transition-all"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <label className="text-[9px] text-gray-500 font-black uppercase tracking-widest">Nexus_Camp</label>
+                  <select 
+                    value={createForm.camp}
+                    onChange={e => setCreateForm({...createForm, camp: e.target.value})}
+                    className="w-full bg-black border border-white/20 p-3 text-white font-black focus:border-[#00ff41] focus:outline-none transition-all"
+                  >
+                    {camps.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[9px] text-gray-500 font-black uppercase tracking-widest">Personnel_Count</label>
+                  <input 
+                    type="number"
+                    min="1"
+                    max="50"
+                    value={createForm.strength}
+                    onChange={e => setCreateForm({...createForm, strength: parseInt(e.target.value)})}
+                    className="w-full bg-black border border-white/20 p-3 text-white font-black focus:border-[#00ff41] focus:outline-none transition-all"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-6">
+                <div className="space-y-2">
+                  <label className="text-[9px] text-gray-500 font-black uppercase tracking-widest">Mode</label>
+                  <div className="flex gap-2">
+                    <button 
+                      type="button"
+                      onClick={() => setCreateForm({...createForm, mode: 'FOOT'})}
+                      className={`flex-1 py-2 text-[10px] font-black border transition-all ${createForm.mode === 'FOOT' ? 'bg-[#00ff41] text-black border-[#00ff41]' : 'text-gray-500 border-white/10'}`}
+                    >FOOT</button>
+                    <button 
+                      type="button"
+                      onClick={() => setCreateForm({...createForm, mode: 'VEHICLE'})}
+                      className={`flex-1 py-2 text-[10px] font-black border transition-all ${createForm.mode === 'VEHICLE' ? 'bg-[#00ff41] text-black border-[#00ff41]' : 'text-gray-500 border-white/10'}`}
+                    >VEHICLE</button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[9px] text-gray-500 font-black uppercase tracking-widest">Initial_Lat</label>
+                  <input 
+                    type="number"
+                    step="0.0001"
+                    value={createForm.lat}
+                    onChange={e => setCreateForm({...createForm, lat: parseFloat(e.target.value)})}
+                    className="w-full bg-black border border-white/20 p-3 text-white font-black focus:border-[#00ff41] focus:outline-none transition-all"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[9px] text-gray-500 font-black uppercase tracking-widest">Initial_Lng</label>
+                  <input 
+                    type="number"
+                    step="0.0001"
+                    value={createForm.lng}
+                    onChange={e => setCreateForm({...createForm, lng: parseFloat(e.target.value)})}
+                    className="w-full bg-black border border-white/20 p-3 text-white font-black focus:border-[#00ff41] focus:outline-none transition-all"
+                  />
+                </div>
+              </div>
+
+              <button 
+                type="submit"
+                className="w-full py-5 bg-[#00ff41] text-black font-black text-[12px] tracking-[0.3em] uppercase hover:bg-[#00ff41]/80 transition-all shadow-[0_0_30px_rgba(0,255,65,0.4)]"
+              >
+                AUTHORIZE_DEPLOYMENT
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {selectedSoldier && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-8 bg-black/80 backdrop-blur-md pointer-events-auto overflow-y-auto">
+          <div className="glass w-full max-w-2xl p-10 border-t-4 border-[#00ff41] tactical-frame animate-scale-in my-auto relative">
+            <button onClick={() => setSelectedSoldier(null)} className="absolute top-6 right-6 text-gray-500 hover:text-white transition-colors z-50"><X size={24} /></button>
+            
+            <div className="flex flex-col gap-8">
+              <div className="flex items-center gap-6">
+                <div className="w-24 h-24 bg-[#00ff41]/10 border-2 border-[#00ff41] flex items-center justify-center relative tactical-frame">
+                  <User size={48} className="text-[#00ff41] glow-green" />
+                  <div className="absolute -bottom-2 -right-2 w-6 h-6 bg-[#00ff41] flex items-center justify-center">
+                    <ShieldAlert size={14} className="text-black" />
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-gray-500 font-black tracking-[0.5em] mb-1 uppercase">[PERSONNEL_SIG]</div>
+                  <h2 className="text-4xl font-black text-white tracking-tighter glow-green uppercase">{selectedSoldier.name}</h2>
+                  <div className="flex items-center gap-3 mt-2">
+                    <span className="px-2 py-0.5 bg-[#00ff41] text-black text-[9px] font-black tracking-widest uppercase">{selectedSoldier.status}</span>
+                    <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">ID: {selectedSoldier.id}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="p-4 bg-white/[0.02] border border-white/10">
+                  <div className="text-[8px] text-gray-500 font-black mb-1 uppercase tracking-widest">Assigned_Unit</div>
+                  <div className="text-lg font-black text-[#00f3ff] uppercase">{selectedSoldier.unit}</div>
+                </div>
+                <div className="p-4 bg-white/[0.02] border border-white/10">
+                  <div className="text-[8px] text-gray-500 font-black mb-1 uppercase tracking-widest">Base_Nexus</div>
+                  <div className="text-lg font-black text-white uppercase">{selectedSoldier.camp}</div>
+                </div>
+                <div className="p-4 bg-white/[0.02] border border-white/10">
+                  <div className="text-[8px] text-gray-500 font-black mb-1 uppercase tracking-widest">Comms_Signal</div>
+                  <div className="text-[10px] font-black text-gray-400 lowercase">{selectedSoldier.gmail}</div>
+                </div>
+                <div className="p-4 bg-white/[0.02] border border-white/10">
+                  <div className="text-[8px] text-gray-500 font-black mb-1 uppercase tracking-widest">Last_Known_Pos</div>
+                  <div className="text-[10px] font-black text-white mono">
+                    {selectedSoldier.lat?.toFixed(5)}N / {selectedSoldier.lng?.toFixed(5)}W
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex gap-4">
+                <button 
+                  onClick={() => {
+                    if (selectedSoldier.lat && selectedSoldier.lng) {
+                      setMapCenter([selectedSoldier.lat, selectedSoldier.lng]);
+                      setMapZoom(17);
+                      setSelectedSoldier(null);
+                    }
+                  }}
+                  className="flex-1 py-4 bg-[#00ff41] text-black font-black text-[11px] tracking-widest uppercase hover:bg-[#00ff41]/80 transition-all flex items-center justify-center gap-2"
+                >
+                  <LocateFixed size={16} /> CENTER_ON_PERSONNEL
+                </button>
+                <button className="flex-1 py-4 bg-white/5 border border-white/10 text-white font-black text-[11px] tracking-widest uppercase hover:bg-white/10 transition-all flex items-center justify-center gap-2">
+                  <Mail size={16} /> SEND_DIRECT_COMMS
+                </button>
+              </div>
             </div>
           </div>
         </div>
