@@ -1,0 +1,9 @@
+{
+  "name": "SentinelTrack TWA",
+  "description": "A high-security, real-time Army Patrol Tracking application featuring AI-driven soldier onboarding, live HQ monitoring, and emergency SOS broadcasting.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}
